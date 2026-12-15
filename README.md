@@ -1,12 +1,26 @@
 # Shared iPad app hold
 
-A scheduled AWS Lambda job that holds Jamf Pro auto-install apps back from Shared iPads until setup has finished, then releases them. Terraform in `infra/aws` creates the function, its schedule, its secret, its state table and its alert path.
+Holds Jamf Pro auto-install apps back from Shared iPads until setup finishes, then releases them. It runs as a scheduled AWS Lambda job. Terraform in `infra/aws` creates the function, its schedule, its secret, its state table and its alerts.
 
-## The problem
+## Problem
 
-On a Shared iPad set to Temporary Session Only, iPadOS cancels managed app installs that are still running when the iPad leaves Setup Assistant and switches to the login window. Jamf Pro sends Install App commands for auto-install apps as soon as the iPad enrolls, so on a cart of new or erased iPads many of those installs are still running at that switch, and the apps never arrive.
+On a Shared iPad set to Temporary Session Only, iPadOS cancels managed app installs that are still running when the iPad finishes Setup Assistant and switches to the login window. The iPad logs it from installcoordinationd as "Canceling orphaned data promise". Nobody has to sign in for it to happen.
 
-Sending the install commands again does not fix an iPad in this state. Removing the iPad from the app's scope and adding it back does.
+Jamf Pro sends Install App commands for auto-install apps as soon as an iPad enrolls, so on a cart of new or erased iPads many installs are still running at that switch, and those apps never arrive. Sending the install command again doesn't fix it. Removing the iPad from the app's scope and adding it back does.
+
+It happens with Await Configuration turned on in the PreStage. Storage isn't the cause: with no quota the guest volume took about 99.5 GB, and a 2048 MB guest quota fixed the space but installs were still cancelled.
+
+## Status with Apple and Jamf (2026-12-15)
+
+Neither Apple nor Jamf has shipped a fix.
+
+- Apple: AppleCare for Enterprise case 30000017834793. Apple's guidance is that the MDM should hold the DeviceConfigured command until apps finish installing, using declarative device management to watch app status. Until then Apple says to use a mitigation and keep Await Configuration on. Apple reproduced the cancels with Await Configuration off; the ones I saw happened with it on.
+- Apple also says Jamf raised this in 2023, got the same guidance, and made a change at the time to reduce it.
+- Jamf: product issue PI112886. Jamf calls it an OS issue and has it open with Apple under reference 20000084415244. Jamf's only workaround is installing apps after DeviceConfigured.
+
+## Why a hold
+
+Until the MDM holds DeviceConfigured, the workaround is to keep apps off the iPad until setup is done and send them after. Jamf Pro has no setting for that, so this job does it with a smart group exclusion and an extension attribute.
 
 ## How the hold works
 
@@ -203,13 +217,6 @@ uv run python -m jamf_automations.alerting.forwarder
 - An asset tag is shown in emails only when it is 1 to 20 digits, and a serial only when it is 8 to 14 capital letters and digits; anything else shows as `unknown`, so free text from a Jamf field never reaches a log or an email.
 - An app Jamf never sends an Install App command for is not checked.
 - The function holds one connection to Jamf at a time and does not wait and retry on a 429 or 5xx answer; the next scheduled run is the retry.
-
-## Status with Apple and Jamf
-
-- AppleCare for Enterprise case 30000017834793.
-- Jamf product issue PI112886, which Jamf describes as an OS-level issue it has open with Apple under Apple reference 20000084415244.
-- Apple support's guidance is that the MDM should hold the DeviceConfigured command until app installs finish, using declarative device management app status.
-- Apple support stated that Jamf raised this with Apple in 2023 and received the same guidance.
 
 ## Development
 
