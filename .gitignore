@@ -1,0 +1,33 @@
+# python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+
+# environments (uv.lock IS committed)
+.venv/
+
+# tooling caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# env files (keep .env.example committed)
+.env*
+!.env.example
+
+# misc
+.DS_Store
+infra/aws/.build/
+
+# terraform: local state, plans and your own variable files (the example stays committed)
+.terraform/
+*.tfstate
+*.tfstate.*
+tfplan
+*.tfplan
+*.tfvars
+!example.tfvars
